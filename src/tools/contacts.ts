@@ -90,9 +90,26 @@ export const toolDefinitions: ToolDefinition[] = [
   },
 ];
 
+// Mautic API expects all contact fields flat at the top level using lowercase
+// aliases (firstname, lastname, ...). The MCP tool interface accepts camelCase
+// + a nested customFields object, so we translate before sending.
+function toMauticContactPayload(args: any): Record<string, any> {
+  const { firstName, lastName, customFields, ...rest } = args;
+  const payload: Record<string, any> = { ...rest };
+  if (firstName !== undefined) payload.firstname = firstName;
+  if (lastName !== undefined) payload.lastname = lastName;
+  if (customFields && typeof customFields === 'object') {
+    for (const [key, value] of Object.entries(customFields)) {
+      payload[key] = value;
+    }
+  }
+  return payload;
+}
+
 export const toolHandlers: Record<string, ToolHandler> = {
   async create_contact(client: MauticApiClient, args: any) {
-    const response = await client.v1.post('/contacts/new', args);
+    const payload = toMauticContactPayload(args);
+    const response = await client.v1.post('/contacts/new', payload);
     return {
       content: [{ type: 'text', text: `Contact created successfully:\n${JSON.stringify(response.data.contact, null, 2)}` }],
     };
@@ -100,7 +117,8 @@ export const toolHandlers: Record<string, ToolHandler> = {
 
   async update_contact(client: MauticApiClient, args: any) {
     const { id, ...updateData } = args;
-    const response = await client.v1.patch(`/contacts/${id}/edit`, updateData);
+    const payload = toMauticContactPayload(updateData);
+    const response = await client.v1.patch(`/contacts/${id}/edit`, payload);
     return {
       content: [{ type: 'text', text: `Contact updated successfully:\n${JSON.stringify(response.data.contact, null, 2)}` }],
     };
